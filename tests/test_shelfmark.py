@@ -1,0 +1,145 @@
+import csv
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ShelfmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "library.db")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def shelfmark(self, *args):
+        return subprocess.run(
+            [sys.executable, "-m", "shelfmark", "--db", self.db, *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_add_search_export_and_missing_title(self):
+        first = self.shelfmark(
+            "add",
+            "--title",
+            "Neuromancer",
+            "--author",
+            "William Gibson",
+            "--year",
+            "1984",
+            "--isbn",
+            "0441569595",
+            "--notes",
+            "owned, signed",
+        )
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout, "1\n")
+
+        second = self.shelfmark(
+            "add",
+            "--title",
+            "Snow Crash",
+            "--author",
+            "Neal Stephenson",
+            "--shelf",
+            "SF",
+        )
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, "2\n")
+
+        by_author = self.shelfmark("search", "gibson")
+        self.assertEqual(by_author.returncode, 0, by_author.stderr)
+        self.assertEqual(
+            by_author.stdout,
+            "1\tNeuromancer\tWilliam Gibson\t1984\t\n",
+        )
+
+        by_title = self.shelfmark("search", "SNOW")
+        self.assertEqual(by_title.returncode, 0, by_title.stderr)
+        self.assertEqual(
+            by_title.stdout,
+            "2\tSnow Crash\tNeal Stephenson\t\tSF\n",
+        )
+
+        exported = self.shelfmark("export")
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        self.assertIn("Neuromancer", exported.stdout)
+        self.assertIn("Snow Crash", exported.stdout)
+        self.assertIn('"owned, signed"', exported.stdout)
+        rows = list(csv.reader(io.StringIO(exported.stdout)))
+        self.assertEqual(
+            rows[0],
+            ["id", "title", "author", "year", "isbn", "shelf", "notes"],
+        )
+        self.assertEqual(
+            rows[1],
+            [
+                "1",
+                "Neuromancer",
+                "William Gibson",
+                "1984",
+                "0441569595",
+                "",
+                "owned, signed",
+            ],
+        )
+        self.assertEqual(
+            rows[2],
+            ["2", "Snow Crash", "Neal Stephenson", "", "", "SF", ""],
+        )
+
+        missing = self.shelfmark("add", "--author", "Nobody")
+        self.assertEqual(missing.returncode, 2)
+
+    def test_search_sorts_by_title_then_id(self):
+        self.assertEqual(
+            self.shelfmark("add", "--title", "Zebra", "--author", "Same").returncode,
+            0,
+        )
+        self.assertEqual(
+            self.shelfmark("add", "--title", "Alpha", "--author", "Same").returncode,
+            0,
+        )
+        self.assertEqual(
+            self.shelfmark("add", "--title", "Alpha", "--author", "Other").returncode,
+            0,
+        )
+        found = self.shelfmark("search", "a")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(
+            found.stdout.splitlines(),
+            [
+                "2\tAlpha\tSame\t\t",
+                "3\tAlpha\tOther\t\t",
+                "1\tZebra\tSame\t\t",
+            ],
+        )
+
+    def test_year_must_be_in_range(self):
+        low = self.shelfmark(
+            "add", "--title", "Bad", "--author", "C", "--year", "-1"
+        )
+        self.assertEqual(low.returncode, 2)
+        high = self.shelfmark(
+            "add", "--title", "Bad", "--author", "C", "--year", "2101"
+        )
+        self.assertEqual(high.returncode, 2)
+        floor = self.shelfmark(
+            "add", "--title", "Year Zero", "--author", "A", "--year", "0"
+        )
+        self.assertEqual(floor.returncode, 0, floor.stderr)
+        ceiling = self.shelfmark(
+            "add", "--title", "Far", "--author", "B", "--year", "2100"
+        )
+        self.assertEqual(ceiling.returncode, 0, ceiling.stderr)
+        listed = self.shelfmark("search", "year")
+        self.assertEqual(listed.stdout, "1\tYear Zero\tA\t0\t\n")
