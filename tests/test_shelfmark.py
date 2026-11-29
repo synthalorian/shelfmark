@@ -143,3 +143,84 @@ class ShelfmarkTests(unittest.TestCase):
         self.assertEqual(ceiling.returncode, 0, ceiling.stderr)
         listed = self.shelfmark("search", "year")
         self.assertEqual(listed.stdout, "1\tYear Zero\tA\t0\t\n")
+
+    def test_export_quotes_comma_and_double_quote(self):
+        self.assertEqual(
+            self.shelfmark("add", "--title", "A, B", "--author", "X").returncode,
+            0,
+        )
+        self.assertEqual(
+            self.shelfmark(
+                "add", "--title", 'She said "Hi"', "--author", "Y"
+            ).returncode,
+            0,
+        )
+        exported = self.shelfmark("export")
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        rows = list(csv.reader(io.StringIO(exported.stdout)))
+        self.assertEqual(
+            rows[0],
+            ["id", "title", "author", "year", "isbn", "shelf", "notes"],
+        )
+        self.assertEqual(rows[1], ["1", "A, B", "X", "", "", "", ""])
+        self.assertEqual(rows[2], ["2", 'She said "Hi"', "Y", "", "", "", ""])
+
+    def test_notes_newline_round_trips_through_export(self):
+        self.assertEqual(
+            self.shelfmark(
+                "add",
+                "--title",
+                "Notes Book",
+                "--author",
+                "Z",
+                "--notes",
+                "line one\nline two",
+            ).returncode,
+            0,
+        )
+        exported = self.shelfmark("export")
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        rows = list(csv.reader(io.StringIO(exported.stdout)))
+        self.assertEqual(rows[1], ["1", "Notes Book", "Z", "", "", "", "line one\nline two"])
+
+    def test_search_case_insensitive_author_and_title(self):
+        self.assertEqual(
+            self.shelfmark(
+                "add", "--title", "Barefoot", "--author", "Ursula K. Le Guin"
+            ).returncode,
+            0,
+        )
+        by_author = self.shelfmark("search", "LE GUIN")
+        self.assertEqual(by_author.returncode, 0, by_author.stderr)
+        self.assertEqual(
+            by_author.stdout,
+            "1\tBarefoot\tUrsula K. Le Guin\t\t\n",
+        )
+        by_title = self.shelfmark("search", "BAREFOOT")
+        self.assertEqual(by_title.returncode, 0, by_title.stderr)
+        self.assertEqual(
+            by_title.stdout,
+            "1\tBarefoot\tUrsula K. Le Guin\t\t\n",
+        )
+
+    def test_search_no_match_prints_nothing_and_exits_0(self):
+        self.assertEqual(
+            self.shelfmark("add", "--title", "Book", "--author", "A").returncode,
+            0,
+        )
+        found = self.shelfmark("search", "zzzz-nothing")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(found.stdout, "")
+
+    def test_no_year_or_shelf_export_and_search(self):
+        self.assertEqual(
+            self.shelfmark("add", "--title", "Bare", "--author", "B").returncode,
+            0,
+        )
+        exported = self.shelfmark("export")
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        rows = list(csv.reader(io.StringIO(exported.stdout)))
+        self.assertEqual(rows[1], ["1", "Bare", "B", "", "", "", ""])
+        found = self.shelfmark("search", "bare")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(found.stdout, "1\tBare\tB\t\t\n")
