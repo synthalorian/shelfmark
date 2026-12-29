@@ -203,6 +203,20 @@ class ShelfmarkTests(unittest.TestCase):
             "1\tBarefoot\tUrsula K. Le Guin\t\t\n",
         )
 
+    def test_search_is_case_insensitive_for_non_ascii_text(self):
+        added = self.shelfmark(
+            "add", "--title", "Ärger", "--author", "Łukasz"
+        )
+        self.assertEqual(added.returncode, 0, added.stderr)
+
+        by_title = self.shelfmark("search", "är")
+        self.assertEqual(by_title.returncode, 0, by_title.stderr)
+        self.assertEqual(by_title.stdout, "1\tÄrger\tŁukasz\t\t\n")
+
+        by_author = self.shelfmark("search", "łUK")
+        self.assertEqual(by_author.returncode, 0, by_author.stderr)
+        self.assertEqual(by_author.stdout, "1\tÄrger\tŁukasz\t\t\n")
+
     def test_search_no_match_prints_nothing_and_exits_0(self):
         self.assertEqual(
             self.shelfmark("add", "--title", "Book", "--author", "A").returncode,

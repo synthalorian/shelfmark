@@ -65,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
+    conn.create_function(
+        "LOWER", 1, lambda value: value.lower() if value is not None else None
+    )
     conn.execute(SCHEMA)
     return conn
 
