@@ -231,6 +231,31 @@ class ShelfmarkTests(unittest.TestCase):
         self.assertEqual(found.returncode, 0, found.stderr)
         self.assertEqual(found.stdout, "1\tStraße\tAuthor\t\t\n")
 
+    def test_search_treats_like_wildcards_and_escape_as_literal(self):
+        books = [
+            ("100% Real", "Percent Author"),
+            ("100 Percent", "Percent Author"),
+            ("Under_score", "Underscore Author"),
+            ("UnderXscore", "Underscore Author"),
+            ("Slash\\Book", "Slash Author"),
+            ("SlashBook", "Slash Author"),
+        ]
+        for title, author in books:
+            with self.subTest(action="add", title=title):
+                added = self.shelfmark("add", "--title", title, "--author", author)
+                self.assertEqual(added.returncode, 0, added.stderr)
+
+        searches = [
+            ("100%", "1\t100% Real\tPercent Author\t\t\n"),
+            ("under_", "3\tUnder_score\tUnderscore Author\t\t\n"),
+            ("slash\\", "5\tSlash\\Book\tSlash Author\t\t\n"),
+        ]
+        for query, expected in searches:
+            with self.subTest(action="search", query=query):
+                found = self.shelfmark("search", query)
+                self.assertEqual(found.returncode, 0, found.stderr)
+                self.assertEqual(found.stdout, expected)
+
     def test_search_no_match_prints_nothing_and_exits_0(self):
         self.assertEqual(
             self.shelfmark("add", "--title", "Book", "--author", "A").returncode,
