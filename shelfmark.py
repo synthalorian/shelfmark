@@ -67,7 +67,7 @@ def connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     try:
         conn.create_function(
-            "LOWER", 1, lambda value: value.lower() if value is not None else None
+            "LOWER", 1, lambda value: value.casefold() if value is not None else None
         )
         conn.execute(SCHEMA)
     except Exception:
@@ -80,7 +80,7 @@ def like_pattern(query: str) -> str:
     escaped = (
         query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     )
-    return f"%{escaped.lower()}%"
+    return f"%{escaped.casefold()}%"
 
 
 def blank(value: object) -> str:

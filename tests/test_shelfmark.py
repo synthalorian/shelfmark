@@ -221,6 +221,16 @@ class ShelfmarkTests(unittest.TestCase):
         self.assertEqual(by_author.returncode, 0, by_author.stderr)
         self.assertEqual(by_author.stdout, "1\tÄrger\tŁukasz\t\t\n")
 
+    def test_search_uses_full_unicode_case_folding(self):
+        added = self.shelfmark(
+            "add", "--title", "Straße", "--author", "Author"
+        )
+        self.assertEqual(added.returncode, 0, added.stderr)
+
+        found = self.shelfmark("search", "STRASSE")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(found.stdout, "1\tStraße\tAuthor\t\t\n")
+
     def test_search_no_match_prints_nothing_and_exits_0(self):
         self.assertEqual(
             self.shelfmark("add", "--title", "Book", "--author", "A").returncode,
