@@ -289,6 +289,50 @@ class ShelfmarkTests(unittest.TestCase):
         self.assertEqual(found.returncode, 0, found.stderr)
         self.assertEqual(found.stdout, "")
 
+    @mock.patch("shelfmark.connect")
+    def test_main_reports_database_connection_errors(self, connect):
+        connect.side_effect = sqlite3.OperationalError("database unavailable")
+        stderr = io.StringIO()
+
+        with mock.patch("sys.stderr", stderr):
+            result = shelfmark.main(["--db", self.db, "export"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(stderr.getvalue(), "shelfmark: database unavailable\n")
+        connect.assert_called_once_with(self.db)
+
+    @mock.patch("shelfmark.connect")
+    def test_main_closes_connection_after_command_database_error(self, connect):
+        connection = mock.Mock()
+        connection.execute.side_effect = sqlite3.DatabaseError("write failed")
+        connect.return_value = connection
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        with mock.patch("sys.stdout", stdout), mock.patch("sys.stderr", stderr):
+            result = shelfmark.main(
+                ["--db", self.db, "add", "--title", "Book", "--author", "Author"]
+            )
+
+        self.assertEqual(result, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "shelfmark: write failed\n")
+        connection.commit.assert_not_called()
+        connection.close.assert_called_once_with()
+
+    @mock.patch("shelfmark.sqlite3.connect")
+    def test_connect_closes_database_when_function_registration_fails(self, connect):
+        connection = mock.Mock()
+        connect.return_value = connection
+        connection.create_function.side_effect = sqlite3.DatabaseError(
+            "registration failed"
+        )
+
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "registration failed"):
+            shelfmark.connect(self.db)
+
+        connection.close.assert_called_once_with()
+
     @mock.patch("shelfmark.sqlite3.connect")
     def test_connect_closes_database_when_schema_setup_fails(self, connect):
         connection = mock.Mock()
