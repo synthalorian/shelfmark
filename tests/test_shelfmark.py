@@ -128,6 +128,30 @@ class ShelfmarkTests(unittest.TestCase):
             ],
         )
 
+    def test_export_on_first_use_creates_empty_database(self):
+        exported = self.shelfmark("export")
+
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        self.assertEqual(exported.stdout, "id,title,author,year,isbn,shelf,notes\n")
+        self.assertEqual(exported.stderr, "")
+        self.assertTrue(Path(self.db).is_file())
+
+    def test_non_integer_year_is_rejected_without_creating_database(self):
+        added = self.shelfmark(
+            "add",
+            "--title",
+            "Bad Year",
+            "--author",
+            "Author",
+            "--year",
+            "nineteen eighty-four",
+        )
+
+        self.assertEqual(added.returncode, 2)
+        self.assertEqual(added.stdout, "")
+        self.assertIn("year must be an integer", added.stderr)
+        self.assertFalse(Path(self.db).exists())
+
     def test_year_must_be_in_range(self):
         low = self.shelfmark(
             "add", "--title", "Bad", "--author", "C", "--year", "-1"
