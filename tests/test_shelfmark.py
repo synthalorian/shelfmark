@@ -1,11 +1,15 @@
 import csv
 import io
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import shelfmark
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -225,6 +229,17 @@ class ShelfmarkTests(unittest.TestCase):
         found = self.shelfmark("search", "zzzz-nothing")
         self.assertEqual(found.returncode, 0, found.stderr)
         self.assertEqual(found.stdout, "")
+
+    @mock.patch("shelfmark.sqlite3.connect")
+    def test_connect_closes_database_when_schema_setup_fails(self, connect):
+        connection = mock.Mock()
+        connect.return_value = connection
+        connection.execute.side_effect = sqlite3.DatabaseError("invalid schema")
+
+        with self.assertRaises(sqlite3.DatabaseError):
+            shelfmark.connect(self.db)
+
+        connection.close.assert_called_once_with()
 
     def test_no_year_or_shelf_export_and_search(self):
         self.assertEqual(
